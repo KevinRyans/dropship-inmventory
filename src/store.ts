@@ -17,6 +17,8 @@ import { generateId, hashPin, normalizeCategory, normalizeNote, toCsvCell } from
 export const STORAGE_KEY = 'thorw.bildekommisjon.v1';
 export const DEFAULT_PURCHASE_PRICE = 600;
 export const DEFAULT_SALE_PRICE = 800;
+export const FIXED_PIN = '1207';
+const FIXED_PIN_HASH = hashPin(FIXED_PIN);
 
 type Listener = (state: AppState) => void;
 
@@ -67,49 +69,19 @@ export function getState(): AppState {
 }
 
 export function hasPin(): boolean {
-  return Boolean(appState.auth.pinHash);
+  return true;
 }
 
 export function verifyPin(pin: string): boolean {
-  if (!appState.auth.pinHash) {
-    return false;
-  }
-
-  return hashPin(pin) === appState.auth.pinHash;
+  return hashPin(pin) === FIXED_PIN_HASH;
 }
 
-export function setPin(pin: string): ActionResult {
-  if (!isValidPin(pin)) {
-    return fail('PIN må være 4-12 sifre.');
-  }
-
-  return runMutation((draft) => {
-    if (draft.auth.pinHash) {
-      return fail('PIN er allerede satt. Bruk Bytt PIN i innstillinger.');
-    }
-
-    draft.auth.pinHash = hashPin(pin);
-    return ok();
-  });
+export function setPin(_pin: string): ActionResult {
+  return fail('PIN er låst og kan ikke endres.');
 }
 
-export function changePin(currentPin: string, nextPin: string): ActionResult {
-  if (!appState.auth.pinHash) {
-    return fail('PIN er ikke satt ennå.');
-  }
-
-  if (hashPin(currentPin) !== appState.auth.pinHash) {
-    return fail('Nåværende PIN stemmer ikke.');
-  }
-
-  if (!isValidPin(nextPin)) {
-    return fail('Ny PIN må være 4-12 sifre.');
-  }
-
-  return runMutation((draft) => {
-    draft.auth.pinHash = hashPin(nextPin);
-    return ok();
-  });
+export function changePin(_currentPin: string, _nextPin: string): ActionResult {
+  return fail('PIN er låst og kan ikke endres.');
 }
 
 export function updateSettings(defaultPurchasePrice: number, defaultSalePrice: number): ActionResult {
@@ -348,10 +320,10 @@ export function deleteEvent(id: string): ActionResult {
 
 export function resetLedgerData(): ActionResult {
   return runMutation((draft) => {
-    const currentPinHash = draft.auth.pinHash;
-    const freshState = createDefaultState(currentPinHash);
+    const freshState = createDefaultState();
     draft.events = freshState.events;
     draft.settings = freshState.settings;
+    draft.auth = freshState.auth;
     return ok();
   });
 }
@@ -363,10 +335,6 @@ export function exportState(): AppState {
 export function importState(input: unknown): ActionResult {
   try {
     const imported = sanitizeState(input);
-
-    if (!imported.auth.pinHash && appState.auth.pinHash) {
-      imported.auth.pinHash = appState.auth.pinHash;
-    }
 
     const inventoryError = findNegativeInventory(imported.events);
     if (inventoryError) {
@@ -541,13 +509,13 @@ function loadState(): AppState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      return createDefaultState(null);
+      return createDefaultState();
     }
 
     const parsed: unknown = JSON.parse(raw);
     return sanitizeState(parsed);
   } catch {
-    return createDefaultState(null);
+    return createDefaultState();
   }
 }
 
@@ -556,13 +524,12 @@ function persistState(nextState: AppState): void {
 }
 
 function sanitizeState(input: unknown): AppState {
-  const fallback = createDefaultState(null);
+  const fallback = createDefaultState();
   if (!isRecord(input)) {
     return fallback;
   }
 
   const settingsInput = isRecord(input.settings) ? input.settings : {};
-  const authInput = isRecord(input.auth) ? input.auth : {};
 
   const settings = {
     defaultPurchasePrice: isPositiveAmount(settingsInput.defaultPurchasePrice)
@@ -574,7 +541,7 @@ function sanitizeState(input: unknown): AppState {
   };
 
   const auth = {
-    pinHash: typeof authInput.pinHash === 'string' && authInput.pinHash ? authInput.pinHash : null,
+    pinHash: FIXED_PIN_HASH,
   };
 
   const eventsInput = Array.isArray(input.events) ? input.events : [];
@@ -721,6 +688,7 @@ function reconcileState(draft: AppState): void {
       ? draft.settings.defaultSalePrice
       : DEFAULT_SALE_PRICE,
   );
+  draft.auth.pinHash = FIXED_PIN_HASH;
 
   reconcilePaymentLinks(draft.events);
   draft.events.sort(compareEvents);
@@ -936,7 +904,7 @@ function compareEvents(left: LedgerEvent, right: LedgerEvent): number {
   return right.id.localeCompare(left.id, 'nb-NO');
 }
 
-function createDefaultState(pinHash: string | null): AppState {
+function createDefaultState(): AppState {
   return {
     version: 1,
     settings: {
@@ -944,7 +912,7 @@ function createDefaultState(pinHash: string | null): AppState {
       defaultSalePrice: DEFAULT_SALE_PRICE,
     },
     auth: {
-      pinHash,
+      pinHash: FIXED_PIN_HASH,
     },
     events: [],
   };
@@ -985,10 +953,6 @@ function toIsoOrNow(value: unknown): string {
   }
 
   return parsed.toISOString();
-}
-
-function isValidPin(pin: string): boolean {
-  return /^\d{4,12}$/.test(pin);
 }
 
 function ok(): ActionResult {

@@ -13,7 +13,6 @@ import {
   DEFAULT_SALE_PRICE,
   addPickup,
   addSale,
-  changePin,
   deleteEvent,
   exportCsv,
   exportState,
@@ -23,7 +22,6 @@ import {
   importState,
   markPickupsPaid,
   resetLedgerData,
-  setPin,
   subscribe,
   updateEvent,
   updateSettings,
@@ -144,7 +142,7 @@ function render(): void {
   if (!hasPin()) {
     unlocked = false;
     sessionStorage.removeItem(SESSION_UNLOCK_KEY);
-    rootElement.innerHTML = `${renderPinSetup()}${renderToast()}`;
+    rootElement.innerHTML = `${renderPinUnlock()}${renderToast()}`;
     return;
   }
 
@@ -194,38 +192,13 @@ function render(): void {
   `;
 }
 
-function renderPinSetup(): string {
-  return `
-    <section class="lock-screen">
-      <div class="lock-card">
-        <p class="eyebrow">Første gang</p>
-        <h1>Sett PIN for appen</h1>
-        <p class="subtle">Dette er en enkel lokal lås (ikke ekte sikkerhet), men skjuler data fra tilfeldige innsyn.</p>
-
-        <form data-form="setup-pin" class="form-grid">
-          <label class="field">
-            <span>PIN (4-12 sifre)</span>
-            <input class="input" type="password" name="pin" inputmode="numeric" minlength="4" maxlength="12" required />
-          </label>
-
-          <label class="field">
-            <span>Bekreft PIN</span>
-            <input class="input" type="password" name="confirmPin" inputmode="numeric" minlength="4" maxlength="12" required />
-          </label>
-
-          <button class="btn btn--primary" type="submit">Lagre PIN</button>
-        </form>
-      </div>
-    </section>
-  `;
-}
-
 function renderPinUnlock(): string {
   return `
     <section class="lock-screen">
       <div class="lock-card">
         <p class="eyebrow">Låst</p>
         <h1>Skriv PIN for å åpne</h1>
+        <p class="subtle">Denne appen bruker en forhåndsdefinert PIN.</p>
 
         <form data-form="unlock-pin" class="form-grid">
           <label class="field">
@@ -762,25 +735,7 @@ function renderSettings(snapshot: StoreSnapshot): string {
 
     <section class="panel">
       <h3>Sikkerhet</h3>
-      <form data-form="change-pin" class="form-grid">
-        <label class="field">
-          <span>Nåværende PIN</span>
-          <input class="input" type="password" name="currentPin" inputmode="numeric" minlength="4" maxlength="12" required />
-        </label>
-
-        <label class="field">
-          <span>Ny PIN (4-12 sifre)</span>
-          <input class="input" type="password" name="nextPin" inputmode="numeric" minlength="4" maxlength="12" required />
-        </label>
-
-        <label class="field">
-          <span>Bekreft ny PIN</span>
-          <input class="input" type="password" name="confirmNextPin" inputmode="numeric" minlength="4" maxlength="12" required />
-        </label>
-
-        <button class="btn btn--primary" type="submit">Bytt PIN</button>
-      </form>
-
+      <p class="subtle">PIN er låst og kan ikke endres i appen.</p>
       <button class="btn btn--ghost" type="button" data-action="logout">Logg ut</button>
     </section>
 
@@ -1514,29 +1469,6 @@ function onRootSubmit(event: Event): void {
 
   event.preventDefault();
 
-  if (formType === 'setup-pin') {
-    const formData = new FormData(form);
-    const pin = String(formData.get('pin') ?? '').trim();
-    const confirmPin = String(formData.get('confirmPin') ?? '').trim();
-
-    if (pin !== confirmPin) {
-      showToast('PIN og bekreftelse må være like.', 'error');
-      return;
-    }
-
-    const result = setPin(pin);
-    if (!result.ok) {
-      showToast(result.error, 'error');
-      return;
-    }
-
-    unlocked = true;
-    sessionStorage.setItem(SESSION_UNLOCK_KEY, '1');
-    showToast('PIN lagret.', 'success');
-    render();
-    return;
-  }
-
   if (formType === 'unlock-pin') {
     const formData = new FormData(form);
     const pin = String(formData.get('pin') ?? '').trim();
@@ -1736,26 +1668,6 @@ function onRootSubmit(event: Event): void {
     );
 
     handleResult(updateSettings(purchase, sale), 'Standardpriser lagret.');
-    return;
-  }
-
-  if (formType === 'change-pin') {
-    const formData = new FormData(form);
-    const currentPin = String(formData.get('currentPin') ?? '').trim();
-    const nextPin = String(formData.get('nextPin') ?? '').trim();
-    const confirm = String(formData.get('confirmNextPin') ?? '').trim();
-
-    if (nextPin !== confirm) {
-      showToast('Ny PIN og bekreftelse må være like.', 'error');
-      return;
-    }
-
-    const result = changePin(currentPin, nextPin);
-    if (result.ok) {
-      form.reset();
-    }
-
-    handleResult(result, 'PIN byttet.');
     return;
   }
 
