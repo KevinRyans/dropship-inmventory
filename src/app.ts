@@ -767,7 +767,8 @@ function renderPickupModal(
   snapshot: StoreSnapshot,
   modal: Extract<ModalState, { kind: 'pickup' }>,
 ): string {
-  const categoryOptions = renderCategoryOptions(getKnownCategories(snapshot.categories));
+  const categories = getKnownCategories(snapshot.categories);
+  const categorySelectOptions = renderCategorySelectOptions(categories, modal.category);
 
   return `
     <div class="modal-overlay" role="dialog" aria-modal="true">
@@ -785,12 +786,32 @@ function renderPickupModal(
 
           <label class="field">
             <span>Antall</span>
-            <input class="input" type="number" min="1" step="1" name="quantity" value="${modal.quantity}" required />
+            <div class="modal-qty-row">
+              <button class="modal-qty-btn" type="button" data-action="pickup-qty-step" data-step="-1" aria-label="Reduser antall">-</button>
+              <input
+                class="input modal-qty-input"
+                type="number"
+                min="1"
+                step="1"
+                name="quantity"
+                value="${modal.quantity}"
+                inputmode="numeric"
+                required
+              />
+              <button class="modal-qty-btn modal-qty-btn--plus" type="button" data-action="pickup-qty-step" data-step="1" aria-label="Øk antall">+</button>
+            </div>
+            <div class="modal-quick-add">
+              <button class="modal-chip-btn" type="button" data-action="pickup-qty-add" data-add="1">+1</button>
+              <button class="modal-chip-btn" type="button" data-action="pickup-qty-add" data-add="5">+5</button>
+              <button class="modal-chip-btn" type="button" data-action="pickup-qty-add" data-add="10">+10</button>
+            </div>
           </label>
 
           <label class="field">
             <span>Type/kategori</span>
-            <input class="input" list="known-categories" name="category" value="${escapeHtml(modal.category)}" required />
+            <select class="input" name="category" required>
+              ${categorySelectOptions}
+            </select>
           </label>
 
           <label class="field">
@@ -805,8 +826,6 @@ function renderPickupModal(
 
           <button class="btn btn--primary" type="submit">Lagre henting</button>
         </form>
-
-        <datalist id="known-categories">${categoryOptions}</datalist>
       </section>
     </div>
   `;
@@ -1009,6 +1028,16 @@ function renderSaleEditModal(event: Extract<LedgerEvent, { kind: 'sale' }>, cate
 function renderCategoryOptions(categories: string[]): string {
   return categories
     .map((category) => `<option value="${escapeHtml(category)}"></option>`)
+    .join('');
+}
+
+function renderCategorySelectOptions(categories: string[], selectedCategory: string): string {
+  const selectedKey = toCategoryKey(selectedCategory);
+  return categories
+    .map((category) => {
+      const selected = toCategoryKey(category) === selectedKey ? 'selected' : '';
+      return `<option value="${escapeHtml(category)}" ${selected}>${escapeHtml(category)}</option>`;
+    })
     .join('');
 }
 
@@ -1273,6 +1302,34 @@ function onRootClick(event: Event): void {
       note: '',
     };
     render();
+    return;
+  }
+
+  if (action === 'pickup-qty-step' || action === 'pickup-qty-add') {
+    const pickupForm = actionElement.closest<HTMLFormElement>('form[data-form="pickup"]');
+    const quantityInput = pickupForm?.querySelector<HTMLInputElement>('input[name="quantity"]');
+    if (!quantityInput) {
+      return;
+    }
+
+    const currentQty = parsePositiveInt(quantityInput.value, 1);
+    let nextQty = currentQty;
+
+    if (action === 'pickup-qty-step') {
+      const step = Number.parseInt(String(actionElement.dataset.step ?? '0'), 10);
+      if (Number.isFinite(step)) {
+        nextQty = currentQty + step;
+      }
+    }
+
+    if (action === 'pickup-qty-add') {
+      const addAmount = Number.parseInt(String(actionElement.dataset.add ?? '0'), 10);
+      if (Number.isFinite(addAmount)) {
+        nextQty = currentQty + addAmount;
+      }
+    }
+
+    quantityInput.value = String(Math.max(1, Math.min(999, Math.floor(nextQty))));
     return;
   }
 
